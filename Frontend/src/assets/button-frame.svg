@@ -1,0 +1,36 @@
+
+<svg viewBox="0 0 520 100"
+     xmlns="http://www.w3.org/2000/svg">
+
+  <path
+    d="M45 10 Q20 10 15 50 Q20 90 45 90
+       L475 90 Q500 90 505 50 Q500 10 475 10 Z"
+    fill="#0D0101"
+    stroke="#C58A32"
+    stroke-width="4"
+  />
+
+  <path
+    d="M50 17 Q32 17 27 50 Q32 83 50 83
+       L470 83 Q488 83 493 50 Q488 17 470 17 Z"
+    fill="none"
+    stroke="#F5BA64"
+    stroke-width="1.5"
+  />
+
+  <path
+    d="M20 50 L45 25 L70 50 L45 75 Z
+       M500 50 L475 25 L450 50 L475 75 Z"
+    fill="#2B080B"
+    stroke="#C58A32"
+    stroke-width="2"
+  />
+
+  <path
+    d="M35 50 Q45 32 55 50 Q45 68 35 50
+       M485 50 Q475 32 465 50 Q475 68 485 50"
+    fill="none"
+    stroke="#FCCD7F"
+    stroke-width="2"
+  />
+</svg>
