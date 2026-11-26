@@ -11,9 +11,13 @@ import {
   getOrderById,
   getOrderByNumber,
   updateOrderStatus,
+  getCustomerSuggestions,
 } from "../controller/orders-controller.js";
 
 const router = Router();
+
+// ===== PUBLIC / KIOSK =====
+router.get("/orders/customers/suggestions", getCustomerSuggestions);
 
 router.post(
   "/orders",

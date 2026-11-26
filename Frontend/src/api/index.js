@@ -180,6 +180,12 @@ export const ordersApi = {
     const res = await apiClient.patch(`/orders/${id}/status`, { status });
     return res.data?.data?.order;
   },
+  getCustomerSuggestions: async (query = "") => {
+    const res = await apiClient.get("/orders/customers/suggestions", {
+      params: { q: query },
+    });
+    return res.data?.data?.suggestions || [];
+  },
 };
 
 export const paymentsApi = {

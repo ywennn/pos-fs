@@ -5,6 +5,8 @@ export const createPaymentSchema = Joi.object({
   paymentMethod: Joi.string().valid("CASH", "QRIS").required(),
 });
 
-export const confirmCashPaymentSchema = Joi.object({
+export const confirmPaymentSchema = Joi.object({
   amountTendered: Joi.number().min(0).optional(),
 });
+
+export const confirmCashPaymentSchema = confirmPaymentSchema;

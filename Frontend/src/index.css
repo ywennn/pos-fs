@@ -1,11 +1,11 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
-
 @custom-variant dark (&:is(.dark *));
 
 :root {
   /* ===== Brand: Kedai Asoka ===== */
+  font: 16px/155% 'Plus Jakarta Sans', system-ui, sans-serif;
   --brand-sand: oklch(0.87 0.1 83);        /* #FCCD7F */
   --brand-ink: oklch(0.2 0.045 22);        /* #2B080B */
   --brand-ink-hover: oklch(0.25 0.06 22);  /* #3C0A0D */
@@ -73,9 +73,9 @@
 }
 
 @theme inline {
-  --font-sans: 'Geist Variable', sans-serif;
-  --font-heading: var(--font-sans);
-  --font-body: var(--font-sans);
+   --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-heading: 'Playfair Display', Georgia, serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
 
   /* Brand -> bisa dipakai: bg-brand-sand, text-brand-ink, hover:bg-brand-ink-hover, dll */
   --color-brand-sand: var(--brand-sand);

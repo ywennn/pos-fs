@@ -4,21 +4,16 @@ import guard from "../../../middlewares/guard.js";
 import auth, { optionalAuth } from "../../../middlewares/auth.js";
 import {
   createPaymentSchema,
-  confirmCashPaymentSchema,
+  confirmPaymentSchema,
 } from "../validator/index.js";
 import {
   createPayment,
-  confirmCashPayment,
+  confirmPayment,
   getPaymentByOrderId,
   getPaymentById,
-  handleMidtransWebhook,
-  simulateSandboxPayment,
 } from "../controller/payments-controller.js";
 
 const router = Router();
-
-// ================= PUBLIC WEBHOOK (MIDTRANS) =================
-router.post("/payments/webhook", handleMidtransWebhook);
 
 // ================= PAYMENT CREATION (KIOSK & CASHIER) =================
 router.post(
@@ -40,19 +35,23 @@ router.get(
   getPaymentById
 );
 
-// ================= CASHIER ONLY ENDPOINTS =================
+// ================= CASHIER CONFIRMATION ENDPOINTS =================
+// Konfirmasi pembayaran umum (Tunai / QRIS Statis)
+router.post(
+  "/payments/:paymentId/confirm",
+  auth,
+  guard("CASHIER"),
+  validate(confirmPaymentSchema),
+  confirmPayment
+);
+
+// Alias kompatibilitas dengan frontend yang memanggil confirm-cash
 router.post(
   "/payments/:paymentId/confirm-cash",
   auth,
   guard("CASHIER"),
-  validate(confirmCashPaymentSchema),
-  confirmCashPayment
-);
-
-// ================= SANDBOX SIMULATION (DEV ONLY) =================
-router.post(
-  "/payments/:orderId/simulate",
-  simulateSandboxPayment
+  validate(confirmPaymentSchema),
+  confirmPayment
 );
 
 export default router;

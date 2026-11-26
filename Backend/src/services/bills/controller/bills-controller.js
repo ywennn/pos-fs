@@ -1,7 +1,6 @@
 import BillsRepository from "../repositories/bills-repositories.js";
 import response from "../../../utils/response.js";
 import { NotFoundError } from "../../../exceptions/index.js";
-import { io } from "../../../server.js";
 
 const createBill = async (req, res, next) => {
   try {
@@ -11,10 +10,6 @@ const createBill = async (req, res, next) => {
       orderType: orderType || "DINE_IN",
       notes,
     });
-
-    if (io) {
-      io.of("/kiosk").emit("bill:created", { bill });
-    }
 
     return response(res, 201, "Bill berhasil dibuat", { bill });
   } catch (error) {
@@ -82,14 +77,6 @@ const mergeBills = async (req, res, next) => {
       sourceBillIds,
     });
 
-    if (io) {
-      io.of("/kiosk").emit("bill:merged", {
-        targetBillId,
-        sourceBillIds,
-        updatedBill,
-      });
-    }
-
     return response(res, 200, "Bill berhasil digabungkan", {
       bill: updatedBill,
     });
@@ -106,10 +93,6 @@ const closeBill = async (req, res, next) => {
       status: status || "PAID",
       paidAmount,
     });
-
-    if (io) {
-      io.of("/kiosk").emit("bill:closed", { bill });
-    }
 
     return response(res, 200, "Bill berhasil ditutup", { bill });
   } catch (error) {

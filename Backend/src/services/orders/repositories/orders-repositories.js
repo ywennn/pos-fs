@@ -370,6 +370,31 @@ class OrderRepository {
   }
 
   /**
+   * Mengambil daftar nama pelanggan unik untuk sugesti autocomplete
+   */
+  async getCustomerNameSuggestions(query = "", limit = 10) {
+    let sql = `
+      SELECT DISTINCT customer_name
+      FROM orders
+      WHERE customer_name IS NOT NULL
+        AND customer_name != ''
+        AND customer_name != 'Pelanggan'
+    `;
+    const values = [];
+
+    if (query.trim()) {
+      values.push(`%${query.trim()}%`);
+      sql += ` AND customer_name ILIKE $${values.length}`;
+    }
+
+    sql += ` ORDER BY customer_name ASC LIMIT $${values.length + 1}`;
+    values.push(limit);
+
+    const { rows } = await pool.query(sql, values);
+    return rows.map((r) => r.customer_name);
+  }
+
+  /**
    * Update status pesanan (PENDING, PAID, PROCESSING, COMPLETED, CANCELLED)
    */
   async updateOrderStatus(id, status) {

@@ -1,7 +1,6 @@
 import OrderRepository from "../repositories/orders-repositories.js";
 import response from "../../../utils/response.js";
 import { NotFoundError } from "../../../exceptions/index.js";
-import { io } from "../../../server.js";
 import AuditLogService from "../../auditLogs/services/audit-log-service.js";
 
 const createOrder = async (req, res, next) => {
@@ -35,25 +34,6 @@ const createOrder = async (req, res, next) => {
       taxAmount,
       items,
     });
-
-    if (io) {
-      const kioskNamespace = io.of("/kiosk");
-      if (kioskSessionId) {
-        kioskNamespace.to(`session:${kioskSessionId}`).emit("kiosk:sync-event", {
-          actionType: "ORDER_CREATED",
-          payload: { order },
-          timestamp: new Date().toISOString(),
-        });
-      }
-      kioskNamespace.emit("order:created", {
-        orderId: order.id,
-        orderNumber: order.order_number,
-        customerName: order.customer_name,
-        totalAmount: order.total_amount,
-        status: order.status,
-        order,
-      });
-    }
 
     AuditLogService.recordActivity(req, {
       action: "CREATE",
@@ -144,23 +124,6 @@ const updateOrderStatus = async (req, res, next) => {
       return next(new NotFoundError("Pesanan tidak ditemukan"));
     }
 
-    // Broadcast status update via Socket.IO
-    if (io) {
-      const kioskNamespace = io.of("/kiosk");
-      if (order.kiosk_session_id) {
-        kioskNamespace.to(`session:${order.kiosk_session_id}`).emit("kiosk:sync-event", {
-          actionType: "ORDER_STATUS_UPDATED",
-          payload: { orderId: order.id, status: order.status },
-          timestamp: new Date().toISOString(),
-        });
-      }
-      kioskNamespace.emit("order:status-changed", {
-        orderId: order.id,
-        orderNumber: order.order_number,
-        status: order.status,
-      });
-    }
-
     AuditLogService.recordActivity(req, {
       action: status === "CANCELLED" ? "CANCEL" : "UPDATE",
       module: "ORDERS",
@@ -180,10 +143,24 @@ const updateOrderStatus = async (req, res, next) => {
   }
 };
 
+const getCustomerSuggestions = async (req, res, next) => {
+  try {
+    const { q = "", limit = 10 } = req.query;
+    const names = await OrderRepository.getCustomerNameSuggestions(q, Number(limit));
+
+    return response(res, 200, "Berhasil mendapatkan sugesti nama pelanggan", {
+      suggestions: names,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 export {
   createOrder,
   getOrderById,
   getOrderByNumber,
   getAllOrders,
   updateOrderStatus,
+  getCustomerSuggestions,
 };
