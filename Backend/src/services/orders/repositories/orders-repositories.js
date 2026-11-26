@@ -1,5 +1,6 @@
 import pool from "../../../config/database.js";
 import { InvariantError, NotFoundError } from "../../../exceptions/index.js";
+import BillsRepository from "../../bills/repositories/bills-repositories.js";
 
 class OrderRepository {
   /**
@@ -19,7 +20,11 @@ class OrderRepository {
    */
   async createOrder({
     customerName = "Pelanggan",
-    source = "CASHIER",
+    source = "KIOSK",
+    orderType = "DINE_IN",
+    billingMode = "DIRECT",
+    billCode = null,
+    billId = null,
     notes = null,
     cashierId = null,
     kioskSessionId = null,
@@ -34,6 +39,51 @@ class OrderRepository {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+
+      // A. Tentukan atau Buat Bill jika mode Open Bill atau jika ada billCode
+      let resolvedBillId = billId || null;
+      let resolvedBillCode = billCode ? billCode.trim().toUpperCase() : null;
+
+      if (resolvedBillCode) {
+        // Pelanggan menggabungkan pesanan ke bill teman yang sudah ada
+        const existingBillRes = await client.query(
+          "SELECT id, bill_code, status FROM bills WHERE UPPER(bill_code) = $1",
+          [resolvedBillCode]
+        );
+        if (!existingBillRes.rows.length) {
+          throw new InvariantError(`Bill dengan kode '${resolvedBillCode}' tidak ditemukan`);
+        }
+        if (existingBillRes.rows[0].status !== "OPEN") {
+          throw new InvariantError(`Bill '${resolvedBillCode}' sudah ditutup atau tidak aktif`);
+        }
+        resolvedBillId = existingBillRes.rows[0].id;
+        resolvedBillCode = existingBillRes.rows[0].bill_code;
+      } else if (billingMode === "OPEN_BILL") {
+        // Pelanggan memilih Open Bill baru
+        let newBillCode = BillsRepository.generateBillCode();
+        const insertBillQuery = `
+          INSERT INTO bills (
+            bill_code, customer_name, order_type, status,
+            subtotal, discount_amount, tax_amount, total_amount, notes
+          )
+          VALUES ($1, $2, $3, 'OPEN', 0, 0, 0, 0, $4)
+          RETURNING *
+        `;
+        const { rows: newBillRows } = await client.query(insertBillQuery, [
+          newBillCode,
+          customerName || "Pelanggan",
+          orderType || "DINE_IN",
+          notes,
+        ]);
+        resolvedBillId = newBillRows[0].id;
+        resolvedBillCode = newBillRows[0].bill_code;
+      }
+
+      // B. Hitung Nomor Antrian Harian (Auto-increment per hari)
+      const queueRes = await client.query(
+        "SELECT COALESCE(MAX(queue_number), 0) + 1 AS next_queue FROM orders WHERE created_at::date = CURRENT_DATE"
+      );
+      const queueNumber = parseInt(queueRes.rows[0].next_queue, 10);
 
       let orderSubtotal = 0;
       const preparedItems = [];
@@ -124,9 +174,10 @@ class OrderRepository {
         INSERT INTO orders (
           order_number, customer_name, source, status,
           subtotal, discount_amount, tax_amount, total_amount,
-          notes, cashier_id, kiosk_session_id
+          notes, cashier_id, kiosk_session_id,
+          bill_id, bill_code, order_type, billing_mode, queue_number
         )
-        VALUES ($1, $2, $3, 'PENDING', $4, $5, $6, $7, $8, $9, $10)
+        VALUES ($1, $2, $3, 'PENDING', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
         RETURNING *
       `;
       const orderValues = [
@@ -140,6 +191,11 @@ class OrderRepository {
         notes || null,
         cashierId || null,
         kioskSessionId || null,
+        resolvedBillId,
+        resolvedBillCode,
+        orderType || "DINE_IN",
+        billingMode || "DIRECT",
+        queueNumber,
       ];
       const { rows: orderRows } = await client.query(insertOrderQuery, orderValues);
       const createdOrder = orderRows[0];
@@ -197,6 +253,15 @@ class OrderRepository {
       }
 
       await client.query("COMMIT");
+
+      // Hitung ulang total pada Bill jika terhubung ke Bill
+      if (resolvedBillId) {
+        try {
+          await BillsRepository.recalculateBillTotal(resolvedBillId);
+        } catch (e) {
+          console.error("Gagal recalculate bill total:", e);
+        }
+      }
 
       return {
         ...createdOrder,

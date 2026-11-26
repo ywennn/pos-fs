@@ -5,19 +5,35 @@ const apiClient = axios.create({
   headers: {
     "Content-Type": "application/json",
   },
-  withCredentials: true, // Untuk mengirim dan menerima cookie accessToken & refreshToken
+  withCredentials: true, //
 });
 
-// Interceptor untuk menangani auto-refresh token saat access token kedaluwarsa (401)
+const AUTH_ENDPOINTS = ["/auth", "/auth/refresh", "/auth/logout"];
+
+const isAuthEndpoint = (url = "") => {
+  const path = url.split("?")[0].replace(/\/+$/, "");
+  return AUTH_ENDPOINTS.includes(path);
+};
+
+const PUBLIC_PATHS = ["kiosk", "customer", "order", "login"];
+
+const isPublicPath = () =>
+  PUBLIC_PATHS.some((p) => window.location.pathname.includes(p));
+
+let onUnauthorized = null;
+export const setUnauthorizedHandler = (handler) => {
+  onUnauthorized = handler;
+};
+
 let isRefreshing = false;
 let failedQueue = [];
 
-const processQueue = (error, token = null) => {
-  failedQueue.forEach((prom) => {
+const processQueue = (error) => {
+  failedQueue.forEach((promise) => {
     if (error) {
-      prom.reject(error);
+      promise.reject(error);
     } else {
-      prom.resolve(token);
+      promise.resolve();
     }
   });
   failedQueue = [];
@@ -28,40 +44,43 @@ apiClient.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    if (error.response?.status === 401 && !originalRequest._retry && !originalRequest.url.includes("/auth/")) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then(() => apiClient(originalRequest))
-          .catch((err) => Promise.reject(err));
-      }
+    const shouldRefresh =
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !isAuthEndpoint(originalRequest.url);
 
-      originalRequest._retry = true;
-      isRefreshing = true;
-
-      try {
-        await axios.post("/api/auth/refresh", {}, { withCredentials: true });
-        processQueue(null);
-        return apiClient(originalRequest);
-      } catch (refreshError) {
-        processQueue(refreshError, null);
-        // Jangan redirect jika sedang berada di halaman Kiosk Display / Pelanggan mandiri
-        const currentPath = window.location.pathname;
-        if (
-          !currentPath.includes("kiosk") &&
-          !currentPath.includes("customer") &&
-          !currentPath.includes("order")
-        ) {
-          window.location.href = "/login";
-        }
-        return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
-      }
+    if (!shouldRefresh) {
+      return Promise.reject(error);
     }
 
-    return Promise.reject(error);
+    if (isRefreshing) {
+      return new Promise((resolve, reject) => {
+        failedQueue.push({ resolve, reject });
+      }).then(() => apiClient(originalRequest));
+    }
+
+    originalRequest._retry = true;
+    isRefreshing = true;
+
+    try {
+      await apiClient.post("/auth/refresh");
+      processQueue(null);
+      return apiClient(originalRequest);
+    } catch (refreshError) {
+      processQueue(refreshError);
+
+      if (!isPublicPath()) {
+        if (onUnauthorized) {
+          onUnauthorized();
+        } else {
+          window.location.href = "/login"; 
+        }
+      }
+      return Promise.reject(refreshError);
+    } finally {
+      isRefreshing = false;
+    }
   }
 );
 

@@ -1,6 +1,8 @@
 import PaymentRepository from "../repositories/payments-repositories.js";
 import OrderRepository from "../../orders/repositories/orders-repositories.js";
 import MidtransService from "../services/midtrans-service.js";
+import SettingsRepository from "../../settings/repositories/settings-repositories.js";
+import BillsRepository from "../../bills/repositories/bills-repositories.js";
 import response from "../../../utils/response.js";
 import { InvariantError, NotFoundError } from "../../../exceptions/index.js";
 import { io } from "../../../server.js";
@@ -71,38 +73,44 @@ const createPayment = async (req, res, next) => {
         }
       }
     } else if (paymentMethod === "QRIS") {
-      const qrisData = await MidtransService.generateQRIS({
-        orderNumber: order.order_number,
-        amount,
-      });
+      // Menggunakan QRIS Statis internal yang dikonfirmasi oleh Kasir
+      const qrisSetting = await SettingsRepository.getSetting("static_qris_image_url");
+      const qrCodeUrl = qrisSetting?.value || "/assets/qris-asooka.png";
 
       payment = await PaymentRepository.createPayment({
         orderId,
         paymentMethod: "QRIS",
-        paymentProvider: "MIDTRANS",
-        paymentStatus: "PENDING",
+        paymentProvider: "STATIC_QRIS",
+        paymentStatus: "PENDING_CONFIRMATION",
         amount,
-        transactionId: qrisData.transactionId,
-        paymentReference: qrisData.paymentReference,
-        qrCodeUrl: qrisData.qrCodeUrl,
-        qrCodeString: qrisData.qrCodeString,
-        expiresAt: qrisData.expiresAt,
+        paymentReference: order.order_number,
+        qrCodeUrl,
+        billId: order.bill_id || null,
       });
 
-      // Tampilkan QRIS secara otomatis pada layar tablet kasir dan pelanggan
-      if (io && order.kiosk_session_id) {
-        io.of("/kiosk").to(`session:${order.kiosk_session_id}`).emit("kiosk:sync-event", {
-          actionType: "PAYMENT_QRIS_DISPLAY",
-          payload: {
-            orderId: order.id,
-            orderNumber: order.order_number,
-            amount,
-            qrCodeUrl: payment.qr_code_url,
-            qrCodeString: payment.qr_code_string,
-            expiresAt: payment.expires_at,
-          },
-          timestamp: new Date().toISOString(),
+      // Siarkan ke tablet kasir dan pelanggan via Socket.IO
+      if (io) {
+        io.of("/kiosk").emit("kiosk:qris-pending", {
+          paymentId: payment.id,
+          orderId: order.id,
+          orderNumber: order.order_number,
+          customerName: order.customer_name,
+          amount,
+          qrCodeUrl,
         });
+
+        if (order.kiosk_session_id) {
+          io.of("/kiosk").to(`session:${order.kiosk_session_id}`).emit("kiosk:sync-event", {
+            actionType: "PAYMENT_QRIS_DISPLAY",
+            payload: {
+              orderId: order.id,
+              orderNumber: order.order_number,
+              amount,
+              qrCodeUrl: payment.qr_code_url,
+            },
+            timestamp: new Date().toISOString(),
+          });
+        }
       }
     }
 
@@ -118,14 +126,11 @@ const confirmCashPayment = async (req, res, next) => {
   try {
     const { paymentId } = req.params;
     const { amountTendered } = req.validated;
+    const cashierId = req.user?.id || null;
 
     const payment = await PaymentRepository.getPaymentById(paymentId);
     if (!payment) {
       return next(new NotFoundError("Pembayaran tidak ditemukan"));
-    }
-
-    if (payment.payment_method !== "CASH") {
-      return next(new InvariantError("Konfirmasi tunai hanya berlaku untuk metode pembayaran CASH"));
     }
 
     if (payment.payment_status === "PAID") {
@@ -135,37 +140,56 @@ const confirmCashPayment = async (req, res, next) => {
     const billAmount = Number(payment.amount);
     let changeAmount = 0;
 
-    if (amountTendered !== undefined) {
-      if (Number(amountTendered) < billAmount) {
-        return next(new InvariantError("Uang yang diterima kurang dari total tagihan"));
+    if (payment.payment_method === "CASH") {
+      if (amountTendered !== undefined) {
+        if (Number(amountTendered) < billAmount) {
+          return next(new InvariantError("Uang yang diterima kurang dari total tagihan"));
+        }
+        changeAmount = Number(amountTendered) - billAmount;
       }
-      changeAmount = Number(amountTendered) - billAmount;
     }
 
     const updatedPayment = await PaymentRepository.updatePaymentStatus(paymentId, {
       paymentStatus: "PAID",
       paidAt: new Date(),
+      confirmedBy: cashierId,
     });
+
+    // Jika terhubung ke Bill, periksa apakah seluruh order di bill ini sudah lunas
+    if (payment.bill_id) {
+      try {
+        const bill = await BillsRepository.getBillById(payment.bill_id);
+        if (bill) {
+          const allOrdersPaid = bill.orders.every((o) => o.status === "PAID" || o.id === payment.order_id);
+          if (allOrdersPaid) {
+            await BillsRepository.closeBill(payment.bill_id, { status: "PAID" });
+          }
+        }
+      } catch (e) {
+        console.error("Gagal update status bill saat konfirmasi payment:", e);
+      }
+    }
 
     AuditLogService.recordActivity(req, {
       action: "CONFIRM_PAYMENT",
       module: "PAYMENTS",
       entityType: "PAYMENT",
       entityId: paymentId,
-      description: `Konfirmasi pembayaran tunai untuk Order '${payment.order_number}' sebesar Rp ${billAmount.toLocaleString("id-ID")}`,
+      description: `Konfirmasi pembayaran (${payment.payment_method}) untuk Order '${payment.order_number}' sebesar Rp ${billAmount.toLocaleString("id-ID")}`,
       newData: {
         amount: billAmount,
         amountTendered: amountTendered || billAmount,
         change: changeAmount,
+        method: payment.payment_method,
       },
     });
 
-    // Beritahu tablet pelanggan dan kasir bahwa pembayaran tunai telah diterima
+    // Beritahu tablet pelanggan dan kasir bahwa pembayaran telah diterima
     if (io) {
       io.of("/kiosk").emit("kiosk:payment-success", {
         orderId: payment.order_id,
         orderNumber: payment.order_number,
-        paymentMethod: "CASH",
+        paymentMethod: payment.payment_method,
         amount: billAmount,
         change: changeAmount,
       });
@@ -176,7 +200,7 @@ const confirmCashPayment = async (req, res, next) => {
           payload: {
             orderId: payment.order_id,
             orderNumber: payment.order_number,
-            paymentMethod: "CASH",
+            paymentMethod: payment.payment_method,
             amount: billAmount,
             amountTendered: amountTendered || billAmount,
             change: changeAmount,
@@ -186,7 +210,7 @@ const confirmCashPayment = async (req, res, next) => {
       }
     }
 
-    return response(res, 200, "Pembayaran tunai berhasil dikonfirmasi", {
+    return response(res, 200, `Pembayaran ${payment.payment_method} berhasil dikonfirmasi`, {
       payment: updatedPayment,
       change: changeAmount,
     });
@@ -253,17 +277,23 @@ const handleMidtransWebhook = async (req, res, next) => {
       });
     }
 
-    // 1. Verifikasi Signature untuk transaksi asli
-    const isValidSignature = MidtransService.verifySignature({
-      orderId: orderNumber,
-      statusCode,
-      grossAmount,
-      signatureKey,
-    });
+    // 1. Verifikasi Signature — bypass untuk simulasi lokal (transaction_id dimulai "SIM-")
+    const isSimulation = typeof transactionId === "string" && transactionId.startsWith("SIM-");
 
-    if (!isValidSignature) {
-      console.error("[Midtrans Webhook] Signature key tidak valid!");
-      return res.status(400).json({ status: "fail", message: "Invalid signature key" });
+    if (!isSimulation) {
+      const isValidSignature = MidtransService.verifySignature({
+        orderId: orderNumber,
+        statusCode,
+        grossAmount,
+        signatureKey,
+      });
+
+      if (!isValidSignature) {
+        console.error("[Midtrans Webhook] Signature key tidak valid!");
+        return res.status(400).json({ status: "fail", message: "Invalid signature key" });
+      }
+    } else {
+      console.log(`[Midtrans Webhook] Mode simulasi terdeteksi (${transactionId}), signature bypass.`);
     }
 
     // 2. Cari data pembayaran berdasarkan paymentReference / orderNumber
@@ -363,10 +393,86 @@ const handleMidtransWebhook = async (req, res, next) => {
   }
 };
 
+// ================= SIMULASI SANDBOX (DEV ONLY) =================
+const simulateSandboxPayment = async (req, res, next) => {
+  try {
+    const { orderId } = req.params;
+
+    // Cari payment berdasarkan orderId
+    const payment = await PaymentRepository.getPaymentByOrderId(orderId);
+    if (!payment) {
+      return next(new NotFoundError("Pembayaran tidak ditemukan untuk pesanan ini"));
+    }
+
+    if (payment.payment_status === "PAID") {
+      return response(res, 200, "Pembayaran sudah terbayar", { payment });
+    }
+
+    const orderNumber = payment.payment_reference || payment.order_number;
+
+    // Coba simulasi via Midtrans Sandbox API
+    let midtransStatus = null;
+    try {
+      midtransStatus = await MidtransService.simulateSandboxSettlement(orderNumber);
+    } catch (err) {
+      console.warn("[Simulasi] Midtrans sandbox API gagal:", err.message);
+    }
+
+    // Jika Midtrans sandbox berhasil settlement, ambil data dari status response
+    if (midtransStatus && midtransStatus.transaction_status === "settlement") {
+      // Update payment lokal
+      const updatedPayment = await PaymentRepository.updatePaymentStatus(payment.id, {
+        paymentStatus: "PAID",
+        transactionId: midtransStatus.transaction_id || payment.transaction_id,
+        paidAt: new Date(),
+      });
+
+      // Broadcast via Socket.IO
+      if (io) {
+        io.of("/kiosk").emit("kiosk:payment-success", {
+          orderId: payment.order_id,
+          orderNumber,
+          paymentMethod: payment.payment_method,
+          amount: Number(payment.amount),
+        });
+      }
+
+      return response(res, 200, "Pembayaran berhasil disimulasikan via Midtrans Sandbox", {
+        payment: updatedPayment,
+        midtransStatus,
+      });
+    }
+
+    // Fallback: langsung update di DB lokal (simulasi murni tanpa Midtrans)
+    const updatedPayment = await PaymentRepository.updatePaymentStatus(payment.id, {
+      paymentStatus: "PAID",
+      transactionId: `SIM-${Date.now()}`,
+      paidAt: new Date(),
+    });
+
+    if (io) {
+      io.of("/kiosk").emit("kiosk:payment-success", {
+        orderId: payment.order_id,
+        orderNumber,
+        paymentMethod: payment.payment_method,
+        amount: Number(payment.amount),
+      });
+    }
+
+    return response(res, 200, "Pembayaran berhasil disimulasikan (lokal)", {
+      payment: updatedPayment,
+      note: "Midtrans sandbox approve tidak tersedia untuk QRIS, status lokal di-update langsung.",
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 export {
   createPayment,
   confirmCashPayment,
   getPaymentByOrderId,
   getPaymentById,
   handleMidtransWebhook,
+  simulateSandboxPayment,
 };

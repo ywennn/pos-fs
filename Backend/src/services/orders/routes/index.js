@@ -23,8 +23,8 @@ router.post(
 );
 
 router.get("/orders", auth, getAllOrders);
-router.get("/orders/number/:orderNumber", auth, getOrderByNumber);
-router.get("/orders/:id", auth, getOrderById);
+router.get("/orders/number/:orderNumber", optionalAuth, getOrderByNumber);
+router.get("/orders/:id", optionalAuth, getOrderById);
 
 router.patch(
   "/orders/:id/status",

@@ -1,13 +1,137 @@
-@import url('https://fonts.googleapis.com/css2?family=Merriweather:ital,opsz,wght@0,18..144,300..900;1,18..144,300..900&family=Prata&display=swap');
-@import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
 
+@custom-variant dark (&:is(.dark *));
 
- :root {
-  --font-heading: "Prata", serif;
-  --font-body: "Merriweather", sans-serif;
+:root {
+  /* ===== Brand: Kedai Asoka ===== */
+  --brand-sand: oklch(0.87 0.1 83);        /* #FCCD7F */
+  --brand-ink: oklch(0.2 0.045 22);        /* #2B080B */
+  --brand-ink-hover: oklch(0.25 0.06 22);  /* #3C0A0D */
+  --brand-gold: oklch(0.67 0.12 75);       /* #C58A32 */
+
+  /* ===== Tokens shadcn ===== */
+  --background: oklch(0.975 0.022 85);     /* krem terang, untuk halaman admin/POS */
+  --foreground: oklch(0.2 0.045 22);
+
+  --card: oklch(0.99 0.012 85);
+  --card-foreground: oklch(0.2 0.045 22);
+
+  --popover: oklch(0.99 0.012 85);
+  --popover-foreground: oklch(0.2 0.045 22);
+
+  --primary: oklch(0.2 0.045 22);          /* cokelat tua, sama seperti tombol "Mulai Pesan" */
+  --primary-foreground: oklch(0.87 0.1 83);
+
+  --secondary: oklch(0.87 0.1 83);
+  --secondary-foreground: oklch(0.2 0.045 22);
+
+  --muted: oklch(0.95 0.025 85);
+  --muted-foreground: oklch(0.5 0.04 40);
+
+  --accent: oklch(0.93 0.055 83);
+  --accent-foreground: oklch(0.2 0.045 22);
+
+  --destructive: oklch(0.577 0.245 27.325);
+
+  --border: oklch(0.89 0.03 83);
+  --input: oklch(0.89 0.03 83);
+  --ring: oklch(0.67 0.12 75);
+
+  --chart-1: oklch(0.67 0.12 75);
+  --chart-2: oklch(0.55 0.1 55);
+  --chart-3: oklch(0.42 0.08 35);
+  --chart-4: oklch(0.78 0.11 85);
+  --chart-5: oklch(0.3 0.06 25);
+
+  --radius: 0.625rem;
+
+  --sidebar: oklch(0.99 0.012 85);
+  --sidebar-foreground: oklch(0.35 0.04 30);
+  --sidebar-primary: oklch(0.2 0.045 22);
+  --sidebar-primary-foreground: oklch(0.87 0.1 83);
+  --sidebar-accent: oklch(0.93 0.055 83);
+  --sidebar-accent-foreground: oklch(0.2 0.045 22);
+  --sidebar-border: oklch(0.89 0.03 83);
+  --sidebar-ring: oklch(0.67 0.12 75);
+
+  --shadow:
+    rgba(43, 8, 11, 0.1) 0 10px 15px -3px, rgba(43, 8, 11, 0.05) 0 4px 6px -2px;
+
+  font: 18px/145% system-ui, 'Segoe UI', Roboto, sans-serif;
+  letter-spacing: 0.18px;
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  @media (max-width: 1024px) {
+    font-size: 16px;
+  }
 }
-body {
-  font-family: var(--font-heading);
+
+@theme inline {
+  --font-sans: 'Geist Variable', sans-serif;
+  --font-heading: var(--font-sans);
+  --font-body: var(--font-sans);
+
+  /* Brand -> bisa dipakai: bg-brand-sand, text-brand-ink, hover:bg-brand-ink-hover, dll */
+  --color-brand-sand: var(--brand-sand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-ink-hover: var(--brand-ink-hover);
+  --color-brand-gold: var(--brand-gold);
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --shadow-custom: var(--shadow);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
 }

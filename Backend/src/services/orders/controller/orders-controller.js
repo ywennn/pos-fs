@@ -10,6 +10,10 @@ const createOrder = async (req, res, next) => {
     const {
       customerName,
       source,
+      orderType,
+      billingMode,
+      billCode,
+      billId,
       notes,
       kioskSessionId,
       discountAmount,
@@ -20,6 +24,10 @@ const createOrder = async (req, res, next) => {
     const order = await OrderRepository.createOrder({
       customerName,
       source,
+      orderType,
+      billingMode,
+      billCode,
+      billId,
       notes,
       cashierId,
       kioskSessionId,

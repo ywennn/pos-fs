@@ -12,14 +12,15 @@ class PaymentRepository {
     qrCodeUrl = null,
     qrCodeString = null,
     expiresAt = null,
+    billId = null,
   }) {
     const query = `
       INSERT INTO payments (
         order_id, payment_method, payment_provider, payment_status,
         amount, transaction_id, payment_reference, qr_code_url,
-        qr_code_string, expires_at
+        qr_code_string, expires_at, bill_id
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
       RETURNING *
     `;
     const values = [
@@ -33,6 +34,7 @@ class PaymentRepository {
       qrCodeUrl,
       qrCodeString,
       expiresAt,
+      billId,
     ];
     const { rows } = await pool.query(query, values);
     return rows[0];
@@ -87,7 +89,7 @@ class PaymentRepository {
   /**
    * Mengubah status pembayaran dan secara atomik menyinkronkan status pesanan
    */
-  async updatePaymentStatus(id, { paymentStatus, transactionId = null, paidAt = null }) {
+  async updatePaymentStatus(id, { paymentStatus, transactionId = null, paidAt = null, confirmedBy = null }) {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -101,6 +103,7 @@ class PaymentRepository {
         UPDATE payments
         SET payment_status = $1,
             transaction_id = COALESCE($2, transaction_id),
+            confirmed_by = COALESCE($4, confirmed_by),
             updated_at = NOW()
             ${extraPaidAt}
         WHERE id = $3
@@ -110,6 +113,7 @@ class PaymentRepository {
         paymentStatus,
         transactionId,
         id,
+        confirmedBy,
       ]);
       const payment = paymentRows[0];
 

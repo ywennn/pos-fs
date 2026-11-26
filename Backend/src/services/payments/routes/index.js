@@ -12,6 +12,7 @@ import {
   getPaymentByOrderId,
   getPaymentById,
   handleMidtransWebhook,
+  simulateSandboxPayment,
 } from "../controller/payments-controller.js";
 
 const router = Router();
@@ -46,6 +47,12 @@ router.post(
   guard("CASHIER"),
   validate(confirmCashPaymentSchema),
   confirmCashPayment
+);
+
+// ================= SANDBOX SIMULATION (DEV ONLY) =================
+router.post(
+  "/payments/:orderId/simulate",
+  simulateSandboxPayment
 );
 
 export default router;

@@ -10,6 +10,9 @@ import orderRoutes from "../services/orders/routes/index.js";
 import paymentRoutes from "../services/payments/routes/index.js";
 import reportRoutes from "../services/reports/routes/index.js";
 import auditLogRoutes from "../services/auditLogs/routes/index.js";
+import uploadRoutes from "../services/uploads/routes/index.js";
+import billRoutes from "../services/bills/routes/index.js";
+import settingsRoutes from "../services/settings/routes/index.js";
 const router = Router();
 
 router.use(userRoutes);
@@ -23,4 +26,7 @@ router.use(orderRoutes);
 router.use(paymentRoutes);
 router.use(reportRoutes);
 router.use(auditLogRoutes);
+router.use(uploadRoutes);
+router.use(billRoutes);
+router.use(settingsRoutes);
 export default router;

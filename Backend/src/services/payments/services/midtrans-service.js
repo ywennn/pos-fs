@@ -6,6 +6,13 @@ class MidtransService {
   }
 
   get isProduction() {
+    // Otomatis deteksi dari prefix key jika tersedia
+    if (this.serverKey.startsWith("SB-")) {
+      return false;
+    }
+    if (this.serverKey.startsWith("Mid-server-")) {
+      return true;
+    }
     return process.env.MIDTRANS_IS_PRODUCTION === "true";
   }
 
@@ -62,9 +69,19 @@ class MidtransService {
       const data = await response.json();
 
       if (!response.ok || data.status_code !== "201") {
-        throw new Error(
-          data.status_message || "Gagal membuat transaksi QRIS di Midtrans",
-        );
+        const errorMsg =
+          data.status_message ||
+          data.error ||
+          data.message ||
+          (response.status === 401
+            ? "Midtrans Unauthorized: Server Key salah atau tidak cocok dengan environment (Sandbox vs Production)"
+            : "Gagal membuat transaksi QRIS di Midtrans");
+        console.error("[Midtrans API Error Details]", {
+          status: response.status,
+          response: data,
+          isProduction: this.isProduction,
+        });
+        throw new Error(errorMsg);
       }
 
       // Ambil QR code URL dari actions
@@ -85,6 +102,46 @@ class MidtransService {
       console.error("[Midtrans Service Error]", error);
       throw error;
     }
+  }
+
+  /**
+   * [Sandbox Only] Simulasi pembayaran berhasil via Midtrans Sandbox API
+   * Endpoint: POST /v2/{order_id}/approve (untuk GoPay/QRIS)
+   * Lalu cek status transaksi untuk mendapat payload webhook yang valid
+   */
+  async simulateSandboxSettlement(orderNumber) {
+    if (this.isProduction) {
+      throw new Error("Simulasi hanya bisa dilakukan di mode Sandbox");
+    }
+
+    // Cara 1: Coba approve dulu (GoPay/QRIS sandbox)
+    try {
+      const approveRes = await fetch(`${this.baseUrl}/${orderNumber}/approve`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: this.getAuthHeader(),
+        },
+      });
+      const approveData = await approveRes.json();
+      console.log("[Midtrans Sandbox] Approve response:", approveData);
+    } catch (err) {
+      console.warn("[Midtrans Sandbox] Approve endpoint gagal (mungkin tidak didukung untuk QRIS):", err.message);
+    }
+
+    // Cek status transaksi terbaru
+    const statusRes = await fetch(`${this.baseUrl}/${orderNumber}/status`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: this.getAuthHeader(),
+      },
+    });
+
+    const statusData = await statusRes.json();
+    console.log("[Midtrans Sandbox] Transaction status:", statusData);
+
+    return statusData;
   }
 
   /**

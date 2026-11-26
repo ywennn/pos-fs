@@ -1,11 +1,10 @@
 
-import React, { useState } from "react";
+import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useNavigate } from "react-router-dom";
 import Text from "./components/text";
 import CloudOrnaments from "./components/cloud";
 import BottomWave from "./components/bottom-wave";
-import "./WelcomePage.css";
 
 function WelcomePage() {
   const navigate = useNavigate();

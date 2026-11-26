@@ -4,7 +4,11 @@ export const createOrderSchema = Joi.object({
   customerName: Joi.string().max(100).default("Pelanggan"),
   source: Joi.string()
     .valid("CASHIER", "KIOSK", "DINE_IN", "TAKE_AWAY")
-    .default("CASHIER"),
+    .default("KIOSK"),
+  orderType: Joi.string().valid("DINE_IN", "TAKEAWAY").default("DINE_IN"),
+  billingMode: Joi.string().valid("DIRECT", "OPEN_BILL").default("DIRECT"),
+  billCode: Joi.string().allow("", null).optional(),
+  billId: Joi.string().uuid().allow("", null).optional(),
   notes: Joi.string().allow("", null).optional(),
   kioskSessionId: Joi.string().uuid().allow(null).optional(),
   discountAmount: Joi.number().min(0).default(0),

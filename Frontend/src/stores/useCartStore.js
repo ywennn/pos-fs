@@ -17,7 +17,6 @@ export const useCartStore = create((set, get) => ({
     const unitPrice = Number(product.price) + optionsTotal;
     const subtotal = unitPrice * quantity;
 
-    // Generate unique key based on productId + selected option value IDs
     const optionKey = selectedOptions
       .map((o) => o.valueId)
       .sort()
@@ -80,7 +79,6 @@ export const useCartStore = create((set, get) => ({
     });
   },
 
-  // Computed getters
   getSubtotal: () => get().items.reduce((acc, item) => acc + item.subtotal, 0),
   getTotal: () => {
     const sub = get().getSubtotal();

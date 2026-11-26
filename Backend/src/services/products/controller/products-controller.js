@@ -1,4 +1,5 @@
 import ProductRepository from "../repositories/products-repositories.js";
+import StorageService from "../../uploads/services/storage-service.js";
 import response from "../../../utils/response.js";
 import { InvariantError, NotFoundError } from "../../../exceptions/index.js";
 import AuditLogService from "../../auditLogs/services/audit-log-service.js";
@@ -67,6 +68,10 @@ const createProduct = async (req, res, next) => {
       name,
       categoryId,
       subcategoryId,
+      sku,
+      costPrice,
+      isFeatured,
+      shortDescription,
       description,
       price,
       imageUrl,
@@ -90,10 +95,21 @@ const createProduct = async (req, res, next) => {
       }
     }
 
+    if (sku) {
+      const isSkuUnique = await ProductRepository.verifySkuUnique(sku);
+      if (!isSkuUnique) {
+        return next(new InvariantError(`SKU/Barcode '${sku}' sudah digunakan oleh produk lain`));
+      }
+    }
+
     const product = await ProductRepository.createProduct({
       name,
       categoryId,
       subcategoryId,
+      sku,
+      costPrice,
+      isFeatured,
+      shortDescription,
       description,
       price,
       imageUrl,
@@ -124,6 +140,10 @@ const updateProduct = async (req, res, next) => {
       name,
       categoryId,
       subcategoryId,
+      sku,
+      costPrice,
+      isFeatured,
+      shortDescription,
       description,
       price,
       imageUrl,
@@ -159,10 +179,21 @@ const updateProduct = async (req, res, next) => {
       }
     }
 
+    if (sku && sku !== existingProduct.sku) {
+      const isSkuUnique = await ProductRepository.verifySkuUnique(sku, id);
+      if (!isSkuUnique) {
+        return next(new InvariantError(`SKU/Barcode '${sku}' sudah digunakan oleh produk lain`));
+      }
+    }
+
     const product = await ProductRepository.updateProduct(id, {
       name,
       categoryId,
       subcategoryId,
+      sku,
+      costPrice,
+      isFeatured,
+      shortDescription,
       description,
       price,
       imageUrl,
@@ -176,8 +207,8 @@ const updateProduct = async (req, res, next) => {
       entityType: "PRODUCT",
       entityId: id,
       description: `Memperbarui data produk '${existingProduct.name}'`,
-      oldData: { name: existingProduct.name, price: existingProduct.price, is_available: existingProduct.is_available },
-      newData: { name: product.name, price: product.price, is_available: product.is_available },
+      oldData: existingProduct,
+      newData: product,
     });
 
     return response(res, 200, "Produk berhasil diperbarui", {
@@ -228,6 +259,147 @@ const restoreProduct = async (req, res, next) => {
   }
 };
 
+// ================= PRODUCT IMAGES CONTROLLER =================
+
+const getProductImages = async (req, res, next) => {
+  try {
+    const { id: productId } = req.params;
+    const product = await ProductRepository.getProductById(productId);
+    if (!product) {
+      return next(new NotFoundError("Produk tidak ditemukan"));
+    }
+
+    const images = await ProductRepository.getProductImages(productId);
+    return response(res, 200, "Berhasil mendapatkan gambar produk", {
+      images,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const addProductImage = async (req, res, next) => {
+  try {
+    const { id: productId } = req.params;
+    const product = await ProductRepository.getProductById(productId);
+    if (!product) {
+      return next(new NotFoundError("Produk tidak ditemukan"));
+    }
+
+    const { imageUrl, storagePath, type, caption, isPrimary, sortOrder } = req.validated;
+    const image = await ProductRepository.addProductImage(productId, {
+      imageUrl,
+      storagePath,
+      type,
+      caption,
+      isPrimary,
+      sortOrder,
+    });
+
+    // Jika diset sebagai primary, otomatis update juga image_url di tabel products
+    if (isPrimary) {
+      await ProductRepository.updateProduct(productId, { imageUrl });
+    }
+
+    return response(res, 201, "Gambar produk berhasil ditambahkan", {
+      image,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const uploadAndAddProductImage = async (req, res, next) => {
+  try {
+    const { id: productId } = req.params;
+    const product = await ProductRepository.getProductById(productId);
+    if (!product) {
+      return next(new NotFoundError("Produk tidak ditemukan"));
+    }
+
+    if (!req.file) {
+      return next(new InvariantError("File gambar wajib disertakan dengan key 'image'"));
+    }
+
+    const type = req.body.type || "GALLERY";
+    const caption = req.body.caption || null;
+    const isPrimary = req.body.isPrimary === "true" || req.body.isPrimary === true;
+    const sortOrder = parseInt(req.body.sortOrder, 10) || 0;
+
+    // Upload ke Supabase
+    const uploadResult = await StorageService.uploadFile(req.file, `products/${productId}`);
+
+    // Simpan ke database
+    const image = await ProductRepository.addProductImage(productId, {
+      imageUrl: uploadResult.imageUrl,
+      storagePath: uploadResult.storagePath,
+      type,
+      caption,
+      isPrimary,
+      sortOrder,
+    });
+
+    // Update thumbnail products jika primary
+    if (isPrimary) {
+      await ProductRepository.updateProduct(productId, { imageUrl: uploadResult.imageUrl });
+    }
+
+    return response(res, 201, "Gambar berhasil diunggah dan ditambahkan ke produk", {
+      image,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const updateProductImage = async (req, res, next) => {
+  try {
+    const { imageId } = req.params;
+    const existing = await ProductRepository.getProductImageById(imageId);
+    if (!existing) {
+      return next(new NotFoundError("Gambar produk tidak ditemukan"));
+    }
+
+    const { type, caption, isPrimary, sortOrder } = req.validated;
+    const updated = await ProductRepository.updateProductImage(imageId, {
+      type,
+      caption,
+      isPrimary,
+      sortOrder,
+    });
+
+    if (isPrimary) {
+      await ProductRepository.updateProduct(existing.product_id, { imageUrl: existing.image_url });
+    }
+
+    return response(res, 200, "Detail gambar berhasil diperbarui", {
+      image: updated,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const deleteProductImage = async (req, res, next) => {
+  try {
+    const { imageId } = req.params;
+    const existing = await ProductRepository.getProductImageById(imageId);
+    if (!existing) {
+      return next(new NotFoundError("Gambar produk tidak ditemukan"));
+    }
+
+    if (existing.storage_path) {
+      await StorageService.deleteFile(existing.storage_path);
+    }
+
+    await ProductRepository.deleteProductImage(imageId);
+
+    return response(res, 200, "Gambar produk berhasil dihapus");
+  } catch (error) {
+    return next(error);
+  }
+};
+
 export {
   getAllProducts,
   getProductById,
@@ -237,4 +409,9 @@ export {
   updateProduct,
   deleteProduct,
   restoreProduct,
+  getProductImages,
+  addProductImage,
+  uploadAndAddProductImage,
+  updateProductImage,
+  deleteProductImage,
 };
